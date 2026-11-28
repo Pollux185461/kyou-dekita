@@ -221,6 +221,11 @@
                 aria-label="ワンタップ項目のカテゴリ"
                 class="rounded-lg border border-[#D3DFE3] bg-white px-2.5 py-1.5 text-xs text-[#324348] focus:outline-none focus:ring-2 focus:ring-[#185461]/20 focus:border-[#185461]"
               ></select>
+              <div id="new-chip-level" class="flex items-center gap-0.5 shrink-0 px-1" role="group" aria-label="ワンタップ項目の星の数">
+                <button type="button" class="chip-level-btn text-base leading-none px-0.5 transition" data-level="1" aria-label="星1つ">★</button>
+                <button type="button" class="chip-level-btn text-base leading-none px-0.5 transition" data-level="2" aria-label="星2つ">★</button>
+                <button type="button" class="chip-level-btn text-base leading-none px-0.5 transition" data-level="3" aria-label="星3つ">★</button>
+              </div>
               <button
                 id="btn-add-chip"
                 type="button"
@@ -230,7 +235,7 @@
               </button>
             </div>
             <div class="flex items-center justify-between gap-2 text-[11px] text-[#65787E]">
-              <span>チップの「×」で削除できます</span>
+              <span>チップの星をタップすると星の数が変わります。「×」で削除できます</span>
               <button id="btn-reset-chips" type="button" class="underline underline-offset-2 hover:text-[#1B292D] transition">
                 初期リストに戻す
               </button>
@@ -434,17 +439,22 @@
         }
       }
 
+      function normalizeChipLevel(level) {
+        return [1, 2, 3].includes(level) ? level : 1;
+      }
+
       function loadQuickChips() {
+        const withLevel = (c) => ({ ...c, level: normalizeChipLevel(c.level) });
         try {
           const raw = localStorage.getItem(CHIPS_STORAGE_KEY);
-          if (!raw) return DEFAULT_QUICK_CHIPS.map((c) => ({ ...c }));
+          if (!raw) return DEFAULT_QUICK_CHIPS.map(withLevel);
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
-            return parsed.filter((c) => c && typeof c.text === "string" && c.text.trim());
+            return parsed.filter((c) => c && typeof c.text === "string" && c.text.trim()).map(withLevel);
           }
-          return DEFAULT_QUICK_CHIPS.map((c) => ({ ...c }));
+          return DEFAULT_QUICK_CHIPS.map(withLevel);
         } catch (e) {
-          return DEFAULT_QUICK_CHIPS.map((c) => ({ ...c }));
+          return DEFAULT_QUICK_CHIPS.map(withLevel);
         }
       }
 
@@ -469,6 +479,7 @@
         records: loadRecords(),
         quickChips: loadQuickChips(),
         isEditingChips: false,
+        newChipLevel: 1,
         editingItemId: null,
         lastDeleted: null,
         toastTimer: null
@@ -868,6 +879,13 @@
         });
       }
 
+      function renderNewChipLevelButtons() {
+        document.querySelectorAll(".chip-level-btn").forEach((btn) => {
+          const lv = Number(btn.dataset.level);
+          btn.style.color = lv <= state.newChipLevel ? "#C4A05A" : "#CFDADD";
+        });
+      }
+
       function renderChipCategorySelect() {
         newChipCategory.innerHTML = "";
         CATEGORIES.forEach((cat) => {
@@ -906,6 +924,18 @@
             const label = document.createElement("span");
             label.textContent = chip.text;
 
+            const starBtn = document.createElement("button");
+            starBtn.type = "button";
+            starBtn.setAttribute("aria-label", `${chip.text}の星の数を変更`);
+            starBtn.title = "星の数を変更";
+            starBtn.className = "text-[10px] tracking-[0.08em] text-[#C4A05A] px-1 py-0.5 rounded hover:bg-[#F7F1E4] transition";
+            starBtn.textContent = "★".repeat(normalizeChipLevel(chip.level));
+            starBtn.addEventListener("click", () => {
+              chip.level = (normalizeChipLevel(chip.level) % 3) + 1;
+              saveQuickChips();
+              renderQuickChips();
+            });
+
             const del = document.createElement("button");
             del.type = "button";
             del.setAttribute("aria-label", `${chip.text}を削除`);
@@ -919,6 +949,7 @@
 
             pill.appendChild(dot);
             pill.appendChild(label);
+            pill.appendChild(starBtn);
             pill.appendChild(del);
             quickChips.appendChild(pill);
           } else {
@@ -926,8 +957,12 @@
             btn.type = "button";
             btn.className = "chip-btn px-3 py-1.5 rounded-full text-xs font-medium bg-[#F4F8F9] hover:bg-[#E5F0F2] text-[#324348] border border-[#DAE4E7] hover:border-[#B6CDD3] transition";
             btn.textContent = `+ ${chip.text}`;
+            const chipStars = document.createElement("span");
+            chipStars.className = "ml-1 text-[10px] tracking-[0.08em] text-[#C4A05A]";
+            chipStars.textContent = "★".repeat(normalizeChipLevel(chip.level));
+            btn.appendChild(chipStars);
             btn.addEventListener("click", () => {
-              addItem(chip.text, chip.category, 1);
+              addItem(chip.text, chip.category, normalizeChipLevel(chip.level));
             });
             quickChips.appendChild(btn);
           }
@@ -947,7 +982,8 @@
         }
         state.quickChips.push({
           text,
-          category: newChipCategory.value || "care"
+          category: newChipCategory.value || "care",
+          level: state.newChipLevel
         });
         saveQuickChips();
         newChipInput.value = "";
@@ -1425,6 +1461,12 @@ if (state.isEditingChips) newChipInput.focus();
 });
 
 btnAddChip.addEventListener("click", addCustomChip);
+document.querySelectorAll(".chip-level-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.newChipLevel = Number(btn.dataset.level) || 1;
+    renderNewChipLevelButtons();
+  });
+});
 newChipInput.addEventListener("keydown", (e) => {
 if (e.key === "Enter") {
 e.preventDefault();
@@ -1441,6 +1483,7 @@ showToast("ワンタップ項目を初期リストに戻した");
 
 // Init
 renderChipCategorySelect();
+renderNewChipLevelButtons();
 renderQuickChips();
 render();
 })();
