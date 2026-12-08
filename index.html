@@ -660,6 +660,13 @@
             toastContainer.innerHTML = "";
           });
           toast.appendChild(btn);
+        } else {
+          // 読み終えたら、触って閉じられる
+          toast.style.cursor = "pointer";
+          toast.addEventListener("click", () => {
+            if (state.toastTimer) clearTimeout(state.toastTimer);
+            toastContainer.innerHTML = "";
+          });
         }
 
         toastContainer.appendChild(toast);
@@ -715,8 +722,8 @@
         saveRecords();
 
         const msg = pickPraiseMessage(entry.category, entry.level);
-        // 長い言葉も読み切れるように、文字数に合わせて少し長く出す
-        showToast(msg, { duration: Math.max(3200, 1400 + msg.length * 110) });
+        // ゆっくり読めるように、文字数に合わせて長めに出す（触れば閉じる）
+        showToast(msg, { duration: Math.max(4000, 2000 + msg.length * 140) });
         render();
       }
 
@@ -1457,7 +1464,12 @@ addItem(itemInput.value, state.selectedCategory, state.selectedLevel);
 itemInput.value = "";
 state.selectedLevel = 1;
 renderLevelButtons();
+// スマホでは、キーボードを閉じて、トロワの言葉が隠れないようにする
+if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
+itemInput.blur();
+} else {
 itemInput.focus();
+}
 });
 
 btnCopyDay.addEventListener("click", () => {
